@@ -5,6 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
 MODEL="${OLLAYA_MODEL:-kev:4b}"
+NAME="${EVALUATION_NAME:-${MODEL//:/-}-zero-shot}"
+if [[ "${MODEL}" == kev:4b && -z "${EVALUATION_NAME:-}" ]]; then
+    NAME=kev-zero-shot
+fi
 MAX_TEST_SAMPLES="${MAX_TEST_SAMPLES:-2000}"
 SERVER_LOG="${LOG_DIR}/ollaya-server.log"
 
@@ -20,4 +24,4 @@ ollaya-ids --config "${CONFIG_FILE}" evaluate-api \
     --endpoint /v1/systemone \
     --model "${MODEL}" \
     --max-samples "${MAX_TEST_SAMPLES}" \
-    --run-name kev-zero-shot
+    --run-name "${NAME}"

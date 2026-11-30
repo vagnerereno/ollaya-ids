@@ -5,12 +5,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
 CHECKPOINT_DIR="${CHECKPOINT_DIR:-${RUN_DIR}/ereno-kev-4b}"
+test -s "${CHECKPOINT_DIR}/head.pt"
 MAX_TEST_SAMPLES="${MAX_TEST_SAMPLES:-2000}"
 SERVER_LOG="${LOG_DIR}/kev-server.log"
 
 "${KEV_PYTHON}" -m kev.serve \
     --run "${CHECKPOINT_DIR}" \
-    --device cuda \
     --host 127.0.0.1 \
     --port 8009 >"${SERVER_LOG}" 2>&1 &
 SERVER_PID=$!

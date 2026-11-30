@@ -287,6 +287,10 @@ Todos os resultados, checkpoints e logs permanecem em `~/resultados/ollaya-ids` 
 
 ## Cuidados experimentais
 
+O [roteiro de benchmarks da H200](docs/h200-benchmark.md) usa as mesmas amostras para todos
+os modelos e registra CPU, RAM, GPU, VRAM, energia disponível e latência por observação.
+Inclui uma MLP, XGBoost em CPU e CUDA e as avaliações do Kev e do Laya antes e depois do ajuste.
+
 - Não use o conjunto de teste para escolher épocas, taxa de aprendizado ou limiar.
 - Ajuste a temperatura de calibração apenas com a validação.
 - Compare o checkpoint ajustado com o checkpoint original na mesma amostra de teste.

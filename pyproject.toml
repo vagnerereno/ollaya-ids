@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 xgboost = ["xgboost>=2.1,<4"]
+telemetry = ["psutil>=6,<9", "nvidia-ml-py>=12,<15"]
 explain = ["matplotlib>=3.9,<4", "shap>=0.47,<1"]
 dev = ["pytest>=8,<9", "ruff>=0.9,<1"]
 

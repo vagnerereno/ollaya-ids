@@ -24,6 +24,7 @@ from .constants import NORMAL_LABEL
 class RuntimeStats:
     samples: int
     elapsed_seconds: float
+    row_seconds: tuple[float, ...] = ()
 
     @property
     def latency_ms_per_sample(self) -> float:
@@ -32,6 +33,20 @@ class RuntimeStats:
     @property
     def throughput_samples_per_second(self) -> float:
         return self.samples / max(self.elapsed_seconds, 1e-12)
+
+    def to_dict(self) -> dict[str, float | int | str]:
+        report = {
+            "elapsed_seconds": self.elapsed_seconds,
+            "latency_ms_per_sample": self.latency_ms_per_sample,
+            "throughput_samples_per_second": self.throughput_samples_per_second,
+            "mode": "row" if self.row_seconds else "batch",
+        }
+        if self.row_seconds:
+            for percentile in (50, 95, 99):
+                report[f"latency_p{percentile}_ms"] = float(
+                    np.percentile(self.row_seconds, percentile) * 1000
+                )
+        return report
 
 
 def multiclass_brier(y_true: Sequence[str], probabilities: np.ndarray, labels: list[str]) -> float:
@@ -170,11 +185,7 @@ def evaluate_predictions(
             "false_positive_rate": false_positive_rate,
             "false_negative_rate": false_negative_rate,
         },
-        "runtime": {
-            "elapsed_seconds": runtime.elapsed_seconds,
-            "latency_ms_per_sample": runtime.latency_ms_per_sample,
-            "throughput_samples_per_second": runtime.throughput_samples_per_second,
-        },
+        "runtime": runtime.to_dict(),
         "per_class": {label: report[label] for label in labels},
         "confusion_matrix": confusion_matrix(y_true_array, y_pred_array, labels=labels).tolist(),
     }

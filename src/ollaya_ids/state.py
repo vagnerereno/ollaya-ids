@@ -7,7 +7,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .constants import QUESTION
+from .constants import CLASS_DESCRIPTIONS, QUESTION
+
+
+def decision_question(instruction: str = "original", descriptions: str = "full") -> dict:
+    question = dict(QUESTION["attack_type"])
+    if instruction == "short":
+        question["instructions"] = "Choose the class of this network observation."
+    if descriptions == "none":
+        question["criteria"] = dict.fromkeys(CLASS_DESCRIPTIONS, "")
+    return {"attack_type": question}
 
 
 def _clean_value(value: Any, precision: int) -> Any:

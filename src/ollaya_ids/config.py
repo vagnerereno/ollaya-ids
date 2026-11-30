@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from os import environ
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,8 @@ def load_config(path: str | Path) -> dict[str, Any]:
         config = yaml.safe_load(handle)
     if not isinstance(config, dict):
         raise TypeError(f"Configuration must contain a mapping: {config_path}")
+    if output_dir := environ.get("OLLAYA_IDS_OUTPUT_DIR"):
+        config["output_dir"] = output_dir
     return config
 
 

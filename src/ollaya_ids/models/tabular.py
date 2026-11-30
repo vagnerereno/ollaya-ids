@@ -9,8 +9,9 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from ..metrics import RuntimeStats
 
@@ -22,36 +23,49 @@ class FittedTabularModel:
     training_seconds: float
     encoded_target: bool = False
 
-    def predict(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, RuntimeStats]:
+    def predict(
+        self, frame: pd.DataFrame, *, rowwise: bool = False
+    ) -> tuple[np.ndarray, np.ndarray, RuntimeStats]:
+        rows = []
         started = perf_counter()
-        raw_predictions = self.pipeline.predict(frame)
-        model_probabilities = self.pipeline.predict_proba(frame)
+        if rowwise:
+            predictions_by_row = []
+            for index in range(len(frame)):
+                row = frame.iloc[index : index + 1]
+                row_started = perf_counter()
+                predictions_by_row.append(self.pipeline.predict_proba(row)[0])
+                rows.append(perf_counter() - row_started)
+            model_probabilities = np.asarray(predictions_by_row)
+        else:
+            model_probabilities = self.pipeline.predict_proba(frame)
         elapsed = perf_counter() - started
 
         model = self.pipeline.named_steps["model"]
         if self.encoded_target:
-            predictions = np.asarray([self.labels[int(index)] for index in raw_predictions])
             model_labels = [self.labels[int(index)] for index in model.classes_]
         else:
-            predictions = raw_predictions
             model_labels = [str(label) for label in model.classes_]
+        predictions = np.asarray(model_labels)[model_probabilities.argmax(axis=1)]
         probability_by_label = {
             label: model_probabilities[:, index] for index, label in enumerate(model_labels)
         }
         probabilities = np.column_stack(
             [probability_by_label.get(label, np.zeros(len(frame))) for label in self.labels]
         )
-        return predictions, probabilities, RuntimeStats(len(frame), elapsed)
+        return predictions, probabilities, RuntimeStats(len(frame), elapsed, tuple(rows))
 
 
-def _preprocessor(frame: pd.DataFrame) -> ColumnTransformer:
+def _preprocessor(frame: pd.DataFrame, *, scale_numeric: bool = False) -> ColumnTransformer:
     categorical = frame.select_dtypes(exclude=["number", "bool"]).columns.tolist()
     numeric = [column for column in frame.columns if column not in categorical]
+    numeric_steps = [("imputer", SimpleImputer(strategy="median"))]
+    if scale_numeric:
+        numeric_steps.append(("scale", StandardScaler()))
     return ColumnTransformer(
         [
             (
                 "numeric",
-                Pipeline([("imputer", SimpleImputer(strategy="median"))]),
+                Pipeline(numeric_steps),
                 numeric,
             ),
             (
@@ -93,6 +107,15 @@ def fit_random_forest(
     return FittedTabularModel(pipeline, labels, perf_counter() - started)
 
 
+def _encode_target(target: pd.Series, labels: list[str]) -> pd.Series:
+    label_to_index = {label: index for index, label in enumerate(labels)}
+    encoded = target.astype(str).map(label_to_index)
+    if encoded.isna().any():
+        unknown = sorted(set(target.astype(str)) - set(label_to_index))
+        raise ValueError(f"Unknown training labels: {', '.join(unknown)}")
+    return encoded.astype(int)
+
+
 def fit_xgboost(
     x_train: pd.DataFrame,
     y_train: pd.Series,
@@ -116,14 +139,32 @@ def fit_xgboost(
         tree_method="hist",
         device=options.get("device", "cuda"),
         random_state=seed,
-        n_jobs=-1,
+        n_jobs=int(options.get("jobs", -1)),
     )
     pipeline = Pipeline([("preprocess", _preprocessor(x_train)), ("model", model)])
-    label_to_index = {label: index for index, label in enumerate(labels)}
-    encoded_target = y_train.astype(str).map(label_to_index)
-    if encoded_target.isna().any():
-        unknown = sorted(set(y_train.astype(str)) - set(label_to_index))
-        raise ValueError(f"Unknown training labels: {', '.join(unknown)}")
+    target = _encode_target(y_train, labels)
     started = perf_counter()
-    pipeline.fit(x_train, encoded_target.astype(int))
+    pipeline.fit(x_train, target)
+    return FittedTabularModel(pipeline, labels, perf_counter() - started, encoded_target=True)
+
+
+def fit_mlp(
+    x_train: pd.DataFrame,
+    y_train: pd.Series,
+    labels: list[str],
+    options: dict[str, Any],
+    seed: int,
+) -> FittedTabularModel:
+    model = MLPClassifier(
+        hidden_layer_sizes=tuple(options.get("hidden_layers", [64, 32])),
+        max_iter=int(options.get("max_iter", 100)),
+        early_stopping=True,
+        random_state=seed,
+    )
+    pipeline = Pipeline([
+        ("preprocess", _preprocessor(x_train, scale_numeric=True)), ("model", model),
+    ])
+    target = _encode_target(y_train, labels)
+    started = perf_counter()
+    pipeline.fit(x_train, target)
     return FittedTabularModel(pipeline, labels, perf_counter() - started, encoded_target=True)
