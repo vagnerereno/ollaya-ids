@@ -175,9 +175,14 @@ case "$STEP" in
         start_server "$URL/v1/models" "$SERIES/logs/$NAME.log" \
             env KEV_DTYPE="${KEV_DTYPE:-bf16}" KEV_PREFIX_CACHE=0 \
             "$KEV_PYTHON" -m kev.serve --run "$CHECKPOINT" --host 127.0.0.1 --port 18009
-        jq -e --arg run "$CHECKPOINT" --arg device "$DEVICE" \
-            'any(.data[]; .run == $run and (.device | startswith($device)))' \
-            "$SERIES/logs/$NAME.log.json" >/dev/null
+        MODEL_CARD="$SERIES/logs/$NAME.log.json"
+        if ! jq -e --arg run "$CHECKPOINT" --arg device "$DEVICE" \
+            'any((.models // [])[]; .name == "kev-latest" and .run == $run and
+                (.device == $device or ((.device // "") | startswith($device + ":"))))' \
+            "$MODEL_CARD" >/dev/null; then
+            echo "O Kev não confirmou o checkpoint ou dispositivo esperado. Veja $MODEL_CARD." >&2
+            exit 1
+        fi
         evaluate "$NAME" "$URL" kev-latest "$CHECKPOINT" \
             "$SERIES/training/${CHECKPOINT##*/}/telemetry/resources.json"
         ;;
